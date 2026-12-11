@@ -1,37 +1,59 @@
 # Airbnb MLOps
 
-Курсовой проект ML/DLOps.
-Данные: Inside Airbnb.
-
+Курсовой проект ML/DLOps: предсказание цены за ночь для объявлений Inside Airbnb (Лондон).
 
 ## Задача
 
-Выбрана задача регрессии: по характеристикам объявления предсказать цену за ночь (`price`).
+Регрессия: по характеристикам объявления предсказать цену за ночь
+
+Признаки:
+- числовые: `latitude`, `longitude`, `accommodates`, `bathrooms`, `bedrooms`, `beds`, `minimum_nights`;
+- категориальные: `neighbourhood_cleansed`, `property_type`, `room_type`.
+
+## Данные
+
+Подготовленный CSV лежит в Yandex Object Storage: бакет `mlops26-course-bucket`, ключ `prepared/listings.csv`.
+Данные читаются напрямую из S3 через boto3, скачивать вручную ничего не нужно.
+
+Файл содержит три снимка Inside Airbnb London. Разбиение — по времени, по колонке `snapshot_date`:
+
+| Снимок | Часть | Назначение |
+| --- | --- | --- |
+| 2026-03-21 | train | обучение |
+| 2026-06-19 | validation | выбор модели и гиперпараметров |
+| 2026-09-17 | test | финальная оценка |
+
+
+## Модель
+
+`sklearn.Pipeline`:
+1. `ColumnTransformer`: медианное заполнение пропусков в числовых признаках; OneHotEncoder для категорий (редкие `property_type` < 20 объявлений объединяются в одну категорию).
+2. `TransformedTargetRegressor`: модель обучается на `log1p(price)`, предсказания возвращаются в фунтах через `expm1`.
+3. `RandomForestRegressor(n_estimators=200, max_features=0.5, min_samples_leaf=1)` — лучшая по validation среди Ridge, RandomForest и HistGradientBoosting (см. `01-training.ipynb`)
 
 ## Структура проекта
 
 ```
 airbnb-mlops/
-├── 01_training.ipynb    # EDA, очистка, сравнение моделей, GridSearchCV
-├── 02_pipeline.ipynb    # sklearn Pipeline, сохранение и загрузка model.pkl
+├── 01-training.ipynb     # EDA, очистка, сравнение моделей, выбор по validation
+├── 02_pipeline.ipynb     # sklearn Pipeline, сохранение и загрузка model.pkl
 ├── docker/
 │   ├── Dockerfile               # образ для обучения
 │   ├── api.Dockerfile           # образ для API
 │   ├── requirements_docker.txt  # зависимости обучения
 │   └── requirements_api.txt     # зависимости API
 ├── src/
-│   └── __init__.py      # для инициализации src как пакета
-│   └── data.py          # чтение CSV из S3
-│   └── train.py         # обучение Pipeline, сохранение и загрузка model.pkl
-│   └── app.py           # FastAPI: POST /predict
-├── compose.yaml         # сервисы train и api
-├── requirements.txt     # зависимости
-├── .env.example         # шаблон переменных окружения
+│   ├── __init__.py       # делает src пакетом
+│   ├── data.py           # чтение CSV из S3, временное разбиение по snapshot_date
+│   ├── train.py          # обучение Pipeline, метрики, сохранение model.pkl
+│   └── app.py            # FastAPI: GET /health, POST /predict
+├── compose.yaml          # сервисы train и api с общим volume
+├── requirements.txt      # зависимости для локальной работы
+├── .env.example          # шаблон переменных окружения
 └── README.md
 ```
 
 ## Установка
-
 
 ```bash
 git clone https://github.com/nastyaschetinova/airbnb-mlops.git
@@ -43,40 +65,47 @@ pip install -r requirements.txt
 
 ## Настройка доступа к S3
 
-Ключи передаются через переменные окружения и не хранятся в коде. Скопируйте шаблон и заполните ключи:
+Ключи передаются через переменные окружения и не хранятся в коде и в Git. Скопируйте шаблон и заполните ключи:
 
 ```bash
 cp .env.example .env
 ```
 
-| Переменная | Описание |
-| --- | --- |
-| `AWS_ACCESS_KEY_ID` | идентификатор ключа доступа |
-| `AWS_SECRET_ACCESS_KEY` | секретный ключ |
-| `S3_ENDPOINT_URL` | адрес хранилища, `https://storage.yandexcloud.net` |
-| `S3_BUCKET` | имя бакета |
-| `S3_KEY` | путь к CSV внутри бакета |
-
-
 ## Запуск ноутбуков
 
-Откройте ноутбуки в VS Code или Jupyter, выберите ядро `.venv` и выполните *Restart → Run All*:
+Откройте ноутбуки в VS Code или Jupyter, выберите ядро `.venv` и выполните *Restart → Run All*, по порядку:
 
+1. `01-training.ipynb` — EDA, сравнение моделей и подбор гиперпараметров (обучение на марте, выбор по июню), финальная оценка на сентябре.
+2. `02_pipeline.ipynb` — лучшая модель в едином sklearn Pipeline, сохранение в `model.pkl` и загрузка без повторного обучения.
+
+## Обучение без Docker
+
+```bash
+python -m src.train
+```
+
+Модель сохранится в model.pkl, метрики — в metrics.json
 
 ## Docker Batch, Docker API и Docker Compose
 
-1. Скопируйте `.env.example` в `.env` и заполните ключи S3:
-   `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_KEY`.
-2. Запустите:
+1. Запустите:
    ```bash
    docker compose up --build
    ```
-Train: контейнер читает данные из S3, обучает Pipeline, выводит метрики, сохраняет `model.pkl` в Docker volume `model-data` и завершается с кодом 0.
-API: стартует только после успешного завершения train, загружает `model.pkl` из того же volume и поднимает API на порту 8000.
+
+- **train**: читает данные из S3, делит по снимкам, обучает Pipeline, выводит метрики на validation и test, сохраняет `model.pkl` в Docker volume `model-data` и завершается с кодом 0
+- **api**: стартует только после успешного завершения train, загружает `model.pkl` из того же volume и поднимает API на порту 8000
+
+
+```bash
+docker compose down -v
+docker compose up --build
+```
 
 ### Пример запроса
+
+Проверка, что модель загружена:
 
 ```bash
 curl http://localhost:8000/health
 ```
-или открыть ссылку: http://localhost:8000/docs
