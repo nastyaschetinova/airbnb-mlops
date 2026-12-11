@@ -37,6 +37,7 @@
 airbnb-mlops/
 ├── 01-training.ipynb     # EDA, очистка, сравнение моделей, выбор по validation
 ├── 02_pipeline.ipynb     # sklearn Pipeline, сохранение и загрузка model.pkl
+├── 03_mlflow.ipynb.      # MLflow - запись экспериментов и сравнение
 ├── docker/
 │   ├── Dockerfile               # образ для обучения
 │   ├── api.Dockerfile           # образ для API
@@ -109,3 +110,10 @@ docker compose up --build
 ```bash
 curl http://localhost:8000/health
 ```
+
+
+
+## MLflow
+
+В каждом эксперименте логируются гиперпараметры, метрики MAE / MedianAE / RMSE / R² на validation и test и обученный Pipeline, как артефакт
+Эксперименты сохраняются в `mlflow.db` и `mlruns/` и не хранятся в Git
