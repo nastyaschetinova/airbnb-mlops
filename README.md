@@ -48,9 +48,17 @@ airbnb-mlops/
 │   ├── data.py           # чтение CSV из S3, временное разбиение по snapshot_date
 │   ├── train.py          # обучение Pipeline, метрики, сохранение model.pkl
 │   └── app.py            # FastAPI: GET /health, POST /predict
+├── tests/
+│   ├── __init__.py
+│   ├── conftest.py           # фикстуры
+│   ├── test_api.py           # тест POST /predict через FastAPI TestClient
+│   └── test_artifact.py      # тест сохранения/загрузки Pipeline с совпадением предсказаний
+│   ├── test_data.py          # тест чтения/подготовки данных на небольшом наборе
+│   └── test_pipeline.py      # тест преобразований и количества предсказаний Pipeline
 ├── compose.yaml          # сервисы train и api с общим volume
 ├── requirements.txt      # зависимости для локальной работы
 ├── .env.example          # шаблон переменных окружения
+├── pytest.ini         
 └── README.md
 ```
 
@@ -117,3 +125,21 @@ curl http://localhost:8000/health
 
 В каждом эксперименте логируются гиперпараметры, метрики MAE / MedianAE / RMSE / R² на validation и test и обученный Pipeline, как артефакт
 Эксперименты сохраняются в `mlflow.db` и `mlruns/` и не хранятся в Git
+
+
+## Тесты
+
+Тесты запускаются локально без S3-ключей, полного обучения и Docker: данные — маленькая таблица из 6 объявлений, S3-клиент подменяется mock-объектом, модель — RandomForest из 10 деревьев, API проверяется через FastAPI `TestClient`.
+
+```bash
+pip install -r requirements.txt
+pytest
+```
+
+| Файл | Что проверяет |
+| --- | --- |
+| `tests/conftest.py` | фикстуры: таблица объявлений, обученный Pipeline, `model.pkl` во временной папке |
+| `tests/test_data.py` | фильтр цены, разбиение по снимкам, чтение CSV из S3 (mock), ошибка без ключей |
+| `tests/test_pipeline.py` | число предсказаний, заполнение пропусков, медианы по train, незнакомые категории, batch = одиночный вызов |
+| `tests/test_artifact.py` | сохранение и загрузка Pipeline через pickle, совпадение предсказаний |
+| `tests/test_api.py` | POST /predict: корректный запрос → 200, неверные данные → 422, подменная модель |
