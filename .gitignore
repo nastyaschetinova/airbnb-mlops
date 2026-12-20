@@ -9,3 +9,4 @@ __pycache__/
 artifacts/
 mlflow.db
 mlruns/
+.pytest_cache/
