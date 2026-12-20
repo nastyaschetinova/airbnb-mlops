@@ -55,6 +55,7 @@ airbnb-mlops/
 │   └── test_artifact.py      # тест сохранения/загрузки Pipeline с совпадением предсказаний
 │   ├── test_data.py          # тест чтения/подготовки данных на небольшом наборе
 │   └── test_pipeline.py      # тест преобразований и количества предсказаний Pipeline
+├── .github/workflows/tests.yml      # CI: pytest при push и pull request
 ├── compose.yaml          # сервисы train и api с общим volume
 ├── requirements.txt      # зависимости для локальной работы
 ├── .env.example          # шаблон переменных окружения
@@ -143,3 +144,9 @@ pytest
 | `tests/test_pipeline.py` | число предсказаний, заполнение пропусков, медианы по train, незнакомые категории, batch = одиночный вызов |
 | `tests/test_artifact.py` | сохранение и загрузка Pipeline через pickle, совпадение предсказаний |
 | `tests/test_api.py` | POST /predict: корректный запрос → 200, неверные данные → 422, подменная модель |
+
+
+## CI: GitHub Actions
+
+Workflow `.github/workflows/tests.yml` запускается при каждом push и pull request:
+ставит Python 3.15 и зависимости из `requirements.txt`, затем выполняет `pytest`
