@@ -48,6 +48,7 @@ airbnb-mlops/
 │   ├── data.py           # чтение CSV из S3, временное разбиение по snapshot_date
 │   ├── train.py          # обучение Pipeline, метрики, сохранение model.pkl
 │   └── app.py            # FastAPI: GET /health, POST /predict
+│   └── predict.py        # предсказания на июнь и сентябрь
 ├── tests/
 │   ├── __init__.py
 │   ├── conftest.py           # фикстуры
@@ -55,7 +56,9 @@ airbnb-mlops/
 │   └── test_artifact.py      # тест сохранения/загрузки Pipeline с совпадением предсказаний
 │   ├── test_data.py          # тест чтения/подготовки данных на небольшом наборе
 │   └── test_pipeline.py      # тест преобразований и количества предсказаний Pipeline
-├── .github/workflows/tests.yml      # CI: pytest при push и pull request
+├── predictions/          # CSV с предсказаниями для Streamlit 
+├── .github/workflows/tests.yml         # CI: pytest при push и pull request
+├── streamlit_app.py      # streamlit приложение
 ├── compose.yaml          # сервисы train и api с общим volume
 ├── requirements.txt      # зависимости для локальной работы
 ├── .env.example          # шаблон переменных окружения
@@ -150,3 +153,21 @@ pytest
 
 Workflow `.github/workflows/tests.yml` запускается при каждом push и pull request:
 ставит Python 3.15 и зависимости из `requirements.txt`, затем выполняет `pytest`
+
+
+## Streamlit: анализ предсказаний
+
+Приложение сравнивает предсказания модели на базовой и новой выборке:
+число объектов, статистики предсказанной цены, распределение предсказаний по ценовым интервалам, средняя цена по типу жилья, MAE / MedianAE, фильтр по типу жилья
+
+1. Подготовить CSV с предсказаниями:
+   ```bash
+   python -m src.train
+   python -m src.predict
+   ```
+   Файлы появятся в `predictions/`: `predictions_june.csv`, `predictions_september.csv`.
+2. Запустить приложение:
+   ```bash
+   streamlit run app.py
+   ```
+   Подготовленные CSV загружаются автоматически, также можно загрузить свои файлы (обязательна колонка `prediction`)
